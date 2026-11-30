@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Energy statistics:** `total_increasing` sensors now hold back small spurious decreases reported by iSolarCloud (e.g. 0.1 kWh rounding jitter), which Home Assistant's recorder flagged as "not strictly increasing" and booked as meter resets. Drops larger than 50% (daily/monthly rollover) and unit changes are still accepted.
+- **Error logging:** Connection errors with an empty or truncated message now include the underlying cause (e.g. `TimeoutError`).
+- **Tests:** Use `DeviceRegistry.async_get_device(identifiers=...)`, which works across supported Home Assistant versions.
+
 ## [0.1.6] - 2026-11-24
 
 ### Fixed

@@ -53,6 +53,38 @@ def _vu_unit(vu: ValueUnit, fallback: str) -> str:
     return vu.unit or fallback
 
 
+# A drop larger than this fraction of the previous value is a genuine reset
+# (daily/monthly rollover); smaller drops are iSolarCloud rounding jitter.
+_RESET_DROP_RATIO = 0.5
+
+
+class _MonotonicTotalMixin:
+    """Hold back small spurious decreases on total_increasing sensors.
+
+    iSolarCloud occasionally reports a cumulative value 0.1 kWh (or a few
+    percent) below the previous one, which Home Assistant's recorder flags as
+    "not strictly increasing" and books as a meter reset.
+    """
+
+    _last_total: tuple[float, str | None] | None = None
+
+    def _guard_total(self, value: Any, unit: str | None) -> Any:
+        if getattr(self, "state_class", None) != SensorStateClass.TOTAL_INCREASING:
+            return value
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return value
+        last = self._last_total
+        if (
+            last is not None
+            and last[1] == unit
+            and value < last[0]
+            and value >= last[0] * _RESET_DROP_RATIO
+        ):
+            return last[0]
+        self._last_total = (float(value), unit)
+        return value
+
+
 def _parse_iso_dt(raw: str | None) -> datetime | None:
     if not raw:
         return None
@@ -382,7 +414,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class ISolarCloudPlantSensor(ISolarCloudPlantEntity, SensorEntity):
+class ISolarCloudPlantSensor(_MonotonicTotalMixin, ISolarCloudPlantEntity, SensorEntity):
     """Plant-level iSolarCloud sensor."""
 
     entity_description: PlantSensorDescription
@@ -405,7 +437,7 @@ class ISolarCloudPlantSensor(ISolarCloudPlantEntity, SensorEntity):
         value = self.entity_description.value_fn(plant)
         if value is None and self.entity_description.key == "last_update":
             return self.coordinator.last_sync_utc
-        return value
+        return self._guard_total(value, self.native_unit_of_measurement)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -523,7 +555,7 @@ def _is_diagnostic_point(name: str) -> bool:
     return any(keyword in lower for keyword in _DIAGNOSTIC_POINT_KEYWORDS)
 
 
-class ISolarCloudDevicePointSensor(ISolarCloudDeviceEntity, SensorEntity):
+class ISolarCloudDevicePointSensor(_MonotonicTotalMixin, ISolarCloudDeviceEntity, SensorEntity):
     """Generic telemetry sensor backed by /v1/devService/getDevicePoints."""
 
     def __init__(
@@ -569,4 +601,4 @@ class ISolarCloudDevicePointSensor(ISolarCloudDeviceEntity, SensorEntity):
         pt = self._current_point()
         if pt is None:
             return None
-        return pt.value
+        return self._guard_total(pt.value, pt.unit)

@@ -119,12 +119,8 @@ async def test_ha_setup_devices_entities_and_unload(tmp_path: Path) -> None:
         devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
         assert len(devices) == 2
 
-        plant_dev = dev_reg.async_get_device_by_identifier(
-            (DOMAIN, "plant_1234567"), entry.entry_id
-        )
-        child_dev = dev_reg.async_get_device_by_identifier(
-            (DOMAIN, "device_1234567_14_1_1"), entry.entry_id
-        )
+        plant_dev = dev_reg.async_get_device(identifiers={(DOMAIN, "plant_1234567")})
+        child_dev = dev_reg.async_get_device(identifiers={(DOMAIN, "device_1234567_14_1_1")})
         assert plant_dev is not None
         assert plant_dev.name == "PV 1234567"
         assert child_dev is not None
