@@ -35,6 +35,16 @@ RETRY_BACKOFF_SECONDS = (30, 90, 180, 300)
 _RATE_LIMIT_MARKERS = ("rate limit", "too many", "429", "e998", "e999", "frequency")
 
 
+def _describe_error(err: BaseException) -> str:
+    """Format an exception, adding its cause when the message is empty or truncated."""
+    text = f"{type(err).__name__}: {err}"
+    message = str(err).strip()
+    cause = err.__cause__ or err.__context__
+    if cause is not None and (not message or message.endswith(":")):
+        text += f" ({type(cause).__name__}: {str(cause) or repr(cause)})"
+    return text
+
+
 class ISolarCloudCoordinator(DataUpdateCoordinator[dict[str, PlantData]]):
     """Coordinator that polls iSolarCloud once per interval for all plants."""
 
@@ -144,7 +154,7 @@ class ISolarCloudCoordinator(DataUpdateCoordinator[dict[str, PlantData]]):
             data = await self.client.async_fetch_all_plants()
         except ISolarCloudAuthError as err:
             self.consecutive_errors += 1
-            self.last_error = f"{type(err).__name__}: {err}"
+            self.last_error = _describe_error(err)
             _LOGGER.error(
                 "iSolarCloud authentication failed (attempt #%d): %s",
                 self.consecutive_errors,
@@ -153,7 +163,7 @@ class ISolarCloudCoordinator(DataUpdateCoordinator[dict[str, PlantData]]):
             raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except (ISolarCloudConnectionError, ISolarCloudApiError, ISolarCloudError) as err:
             self.consecutive_errors += 1
-            self.last_error = f"{type(err).__name__}: {err}"
+            self.last_error = _describe_error(err)
             self.update_interval = self._next_retry_interval()
             if self._can_serve_grace_cache():
                 _LOGGER.warning(
@@ -176,7 +186,7 @@ class ISolarCloudCoordinator(DataUpdateCoordinator[dict[str, PlantData]]):
             raise UpdateFailed(f"Error communicating with iSolarCloud: {err}") from err
         except Exception as err:
             self.consecutive_errors += 1
-            self.last_error = f"{type(err).__name__}: {err}"
+            self.last_error = _describe_error(err)
             self.update_interval = self._next_retry_interval()
             if self._can_serve_grace_cache():
                 _LOGGER.warning(
