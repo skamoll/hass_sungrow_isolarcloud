@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8] - 2026-12-13
+
+### Fixed
+- **Energy statistics after a restart:** `total_increasing` sensors now restore their last published total on startup, so the decrease guard keeps working across Home Assistant restarts. Before, the first poll after a restart was accepted as-is; iSolarCloud reports its cumulative totals below the previous day's value until it commits that day, so a restart after midnight booked a drop (e.g. 5743.5 → 5698.8 kWh) in the statistics.
+- **Tests:** The setup test looks devices up with `async_get_device_by_identifier` when available, because Home Assistant 2026.11 rejects `async_get_device`.
+
 ## [0.1.7] - 2026-11-30
 
 ### Fixed

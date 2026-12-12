@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -67,6 +69,28 @@ class _MonotonicTotalMixin:
     """
 
     _last_total: tuple[float, str | None] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last published total so the guard survives a restart.
+
+        Without it, the first poll after a restart is accepted as-is: iSolarCloud
+        reports its cumulative totals below the previous day's value until it
+        commits that day, so a restart around midnight books a drop as a reset.
+        """
+        await super().async_added_to_hass()
+        if self._last_total is not None:
+            return
+        if getattr(self, "state_class", None) != SensorStateClass.TOTAL_INCREASING:
+            return
+        last = await self.async_get_last_sensor_data()
+        if last is None or isinstance(last.native_value, bool):
+            return
+        try:
+            value = float(last.native_value)
+        except (TypeError, ValueError):
+            return
+        if math.isfinite(value):
+            self._last_total = (value, last.native_unit_of_measurement)
 
     def _guard_total(self, value: Any, unit: str | None) -> Any:
         if getattr(self, "state_class", None) != SensorStateClass.TOTAL_INCREASING:
@@ -414,7 +438,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class ISolarCloudPlantSensor(_MonotonicTotalMixin, ISolarCloudPlantEntity, SensorEntity):
+class ISolarCloudPlantSensor(_MonotonicTotalMixin, ISolarCloudPlantEntity, RestoreSensor):
     """Plant-level iSolarCloud sensor."""
 
     entity_description: PlantSensorDescription
@@ -555,7 +579,7 @@ def _is_diagnostic_point(name: str) -> bool:
     return any(keyword in lower for keyword in _DIAGNOSTIC_POINT_KEYWORDS)
 
 
-class ISolarCloudDevicePointSensor(_MonotonicTotalMixin, ISolarCloudDeviceEntity, SensorEntity):
+class ISolarCloudDevicePointSensor(_MonotonicTotalMixin, ISolarCloudDeviceEntity, RestoreSensor):
     """Generic telemetry sensor backed by /v1/devService/getDevicePoints."""
 
     def __init__(
