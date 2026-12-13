@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  # Dispatched by the Bump Version workflow on the tag it creates (see there).
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -12,6 +18,13 @@ jobs:
   validate-and-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Require a version tag
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) ;;
+            *) echo "::error::Run Release on a v* tag, not $GITHUB_REF"; exit 1 ;;
+          esac
+
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -43,5 +56,6 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           files: hass_sungrow_isolarcloud.zip
